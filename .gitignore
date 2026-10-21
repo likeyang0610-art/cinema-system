@@ -21,3 +21,5 @@ tmp_*.txt
 sql/backup*.sql
 *.pem
 *.key
+*.bkp
+diagrams/.drawio-export-profile/

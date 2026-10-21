@@ -1,0 +1,7 @@
+-- Legacy database routines intentionally removed.
+--
+-- Order creation, payment, refund, expiration and sales-summary maintenance
+-- are implemented by the Java @Transactional services under
+-- backend/src/main/java/com/cinema/service. The database remains responsible
+-- for relational integrity and UNIQUE(session_id, seat_id) on seat_reservation,
+-- which is the atomic seat-lock arbitration point.
