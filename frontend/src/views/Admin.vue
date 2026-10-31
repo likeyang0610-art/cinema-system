@@ -305,6 +305,7 @@
           <el-descriptions-item label="下单时间">{{ formatShowTime(selectedOrder.createTime) }}</el-descriptions-item>
           <el-descriptions-item label="付款时间">{{ formatShowTime(selectedOrder.payTime) }}</el-descriptions-item>
           <el-descriptions-item label="原价">¥{{ formatMoney(selectedOrder.originalPrice) }}</el-descriptions-item>
+          <el-descriptions-item label="优惠">¥{{ formatMoney(selectedOrder.discountAmount) }}</el-descriptions-item>
           <el-descriptions-item label="实付" :span="2"><b class="detail-total">¥{{ formatMoney(selectedOrder.totalPrice) }}</b></el-descriptions-item>
         </el-descriptions>
         <h3>全部座位（{{ selectedOrder.items?.length || 0 }}张）</h3>
@@ -756,7 +757,7 @@ function showImportHelp() {
 function visibleOrderSeats(row) { return (row.items || []).slice(0, 5) }
 function openOrderDetail(row) { selectedOrder.value = row; orderDetailVisible.value = true }
 function paymentMethodText(method) {
-  return ({ WECHAT: '微信支付', ALIPAY: '支付宝' }[method] || method || '未支付')
+  return ({ WALLET: '钱包支付', WECHAT: '微信支付', ALIPAY: '支付宝' }[method] || method || '未支付')
 }
 
 onMounted(loadMoviesHalls)

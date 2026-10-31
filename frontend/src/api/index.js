@@ -16,9 +16,13 @@ export const authApi = {
 export const accountApi = {
   profile: () => api.get('/account/profile'),
   updateProfile: data => api.put('/account/profile', data),
+  wallet: (page, size) => api.get('/account/wallet', { params: { page: page || 1, size: size || 10 } }),
+  recharge: (amount, paymentMethod) => api.post('/account/wallet/recharge', { amount, paymentMethod }),
   favorites: () => api.get('/account/favorites'),
   addFavorite: movieId => api.post(`/account/favorites/${movieId}`),
   removeFavorite: movieId => api.delete(`/account/favorites/${movieId}`),
+  tasks: () => api.get('/account/tasks'),
+  completeTask: id => api.post(`/account/tasks/${id}/complete`),
   uploadAvatar: file => {
     const form = new FormData()
     form.append('file', file)
@@ -77,6 +81,12 @@ export const adminApi = {
   sessions: (page, size, movieId, hallId, city, cinemaId) => api.get('/admin/sessions', {
     params: { page: page || 1, size: size || 30, movieId: movieId || undefined, hallId: hallId || undefined, city: city || undefined, cinemaId: cinemaId || undefined }
   }),
+  tasks: () => api.get('/admin/tasks'),
+  createTask: data => api.post('/admin/tasks', data),
+  updateTask: (id, data) => api.put(`/admin/tasks/${id}`, data),
+  resetTask: (id, data) => api.put(`/admin/tasks/${id}/reset`, data),
+  deleteTask: id => api.delete(`/admin/tasks/${id}`),
+  setTaskStatus: (id, status) => api.put(`/admin/tasks/${id}/status`, { status })
 }
 export const statsApi = {
   boxOffice: (from, to, dimension, movieId) => api.get('/stats/box-office', { params: { from: from || undefined, to: to || undefined, dimension: dimension || 'time', movieId: movieId || undefined } }),

@@ -5,12 +5,16 @@
 USE DB;
 SET NAMES utf8mb4;
 
+DROP TABLE IF EXISTS user_task;
 DROP TABLE IF EXISTS user_movie_favorite;
+DROP TABLE IF EXISTS wallet_transaction;
+DROP TABLE IF EXISTS reward_task;
 DROP TABLE IF EXISTS order_item;
 DROP TABLE IF EXISTS seat_reservation;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS movie_daily_sales_summary;
 DROP TABLE IF EXISTS session;
+DROP TABLE IF EXISTS coupon;
 DROP TABLE IF EXISTS review;
 DROP TABLE IF EXISTS movie_heat;
 DROP TABLE IF EXISTS seat;
@@ -159,6 +163,7 @@ CREATE TABLE orders (
   discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '优惠金额',
   total_price DECIMAL(10,2) NOT NULL COMMENT '总价',
   payment_method VARCHAR(20) DEFAULT NULL COMMENT 'WALLET/WECHAT/ALIPAY',
+  coupon_id   BIGINT DEFAULT NULL COMMENT '使用的优惠券ID',
   status      TINYINT DEFAULT 0 COMMENT '0待支付 1已支付 2已取消 3已退票',
   create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '下单时间',
   expire_time DATETIME DEFAULT NULL COMMENT '待支付锁座截止时间（默认下单后15分钟）',
@@ -208,12 +213,65 @@ CREATE TABLE order_item (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单明细表';
 
 -- 9. 优惠券表
+CREATE TABLE coupon (
+  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id     BIGINT NOT NULL COMMENT '用户ID',
+  name        VARCHAR(50) NOT NULL COMMENT '券名',
+  coupon_type VARCHAR(20) NOT NULL DEFAULT 'CASH' COMMENT 'CASH满减 DISCOUNT折扣',
+  amount      DECIMAL(10,2) NOT NULL COMMENT '面额',
+  discount_rate DECIMAL(4,2) DEFAULT NULL COMMENT '折扣率',
+  min_amount  DECIMAL(10,2) DEFAULT 0 COMMENT '最低消费',
+  expire_time DATE DEFAULT NULL COMMENT '过期日期',
+  status      TINYINT DEFAULT 0 COMMENT '0未使用 1已使用 2已过期',
+  source_task_id BIGINT DEFAULT NULL COMMENT '奖励任务ID',
+  FOREIGN KEY (user_id) REFERENCES `user`(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='优惠券表';
 
 -- 10. 优惠券奖励任务
+CREATE TABLE reward_task (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  title VARCHAR(100) NOT NULL,
+  description VARCHAR(500) DEFAULT NULL,
+  task_type VARCHAR(30) NOT NULL DEFAULT 'WATCH_COUNT' COMMENT 'PROFILE_COMPLETE/WATCH_COUNT/PURCHASE_COUNT/REVIEW_COUNT',
+  reward_type VARCHAR(20) NOT NULL DEFAULT 'CASH',
+  reward_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  discount_rate DECIMAL(4,2) DEFAULT NULL,
+  min_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+  target_count INT NOT NULL DEFAULT 1,
+  start_date DATE NOT NULL COMMENT '任务开始日期',
+  end_date DATE NOT NULL COMMENT '任务截止日期',
+  status TINYINT NOT NULL DEFAULT 0 COMMENT '0未发布 1发布中 2终止中',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_reward_task_period_status (status, start_date, end_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='优惠券奖励任务';
 
 -- 11. 用户任务进度
+CREATE TABLE user_task (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  task_id BIGINT NOT NULL,
+  progress INT NOT NULL DEFAULT 0,
+  status TINYINT NOT NULL DEFAULT 0,
+  complete_time DATETIME DEFAULT NULL,
+  UNIQUE KEY uk_user_task (user_id, task_id),
+  FOREIGN KEY (user_id) REFERENCES `user`(id),
+  FOREIGN KEY (task_id) REFERENCES reward_task(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户任务进度';
 
 -- 12. 钱包流水
+CREATE TABLE wallet_transaction (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  transaction_type VARCHAR(20) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  balance_after DECIMAL(10,2) NOT NULL,
+  description VARCHAR(200) DEFAULT NULL,
+  payment_method VARCHAR(20) DEFAULT NULL COMMENT '充值或支付渠道：WECHAT/ALIPAY/WALLET',
+  order_id BIGINT DEFAULT NULL,
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_wallet_user_time (user_id, create_time),
+  FOREIGN KEY (user_id) REFERENCES `user`(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='钱包收支流水';
 
 -- 13. 评价表
 CREATE TABLE review (

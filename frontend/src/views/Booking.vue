@@ -14,17 +14,24 @@
       <div class="order-summary"><span>{{ selected.length }} 张电影票</span><strong>¥{{ money(total) }}</strong></div>
       <h4>支付方式</h4>
       <el-radio-group v-model="paymentMethod" class="payment-methods">
+        <el-radio value="WALLET" border><span class="method-icon">👛</span> 钱包余额 <small>¥{{ money(wallet.balance) }}</small></el-radio>
         <el-radio value="WECHAT" border><span class="method-icon">💬</span> 微信支付</el-radio>
         <el-radio value="ALIPAY" border><span class="method-icon">🔵</span> 支付宝</el-radio>
       </el-radio-group>
+      <h4>优惠券</h4>
+      <el-select v-model="couponId" clearable placeholder="不使用优惠券" style="width:100%">
+        <el-option v-for="coupon in availableCoupons" :key="coupon.id" :label="couponLabel(coupon)" :value="coupon.id" />
+      </el-select>
       <div class="pay-detail">
         <div><span>商品金额</span><span>¥{{ money(total) }}</span></div>
+        <div><span>优惠金额</span><span class="discount">-¥{{ money(discount) }}</span></div>
         <div class="actual"><span>实付</span><strong>¥{{ money(payable) }}</strong></div>
       </div>
+      <el-alert v-if="paymentMethod === 'WALLET' && Number(wallet.balance) < payable" title="钱包余额不足，请先充值或选择其他支付方式" type="warning" :closable="false" />
       <template #footer>
         <el-button @click="paymentVisible=false">取消</el-button>
         <el-button type="warning" plain :loading="deferring" :disabled="saleEnded" @click="deferPay">稍后支付</el-button>
-        <el-button type="primary" :loading="submitting" :disabled="saleEnded" @click="submit">支付 ¥{{ money(payable) }}</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="saleEnded || (paymentMethod === 'WALLET' && Number(wallet.balance) < payable)" @click="submit">支付 ¥{{ money(payable) }}</el-button>
       </template>
     </el-dialog>
 
@@ -39,7 +46,7 @@
           <div class="t-row"><span class="k">座位</span><span class="v">{{ ticket.seatLabels.join('、') }}</span></div>
           <div class="t-row"><span class="k">支付方式</span><span class="v">{{ methodText(ticket.paymentMethod) }}</span></div>
         </div>
-        <div class="ticket-foot">实付 <b>¥{{ money(ticket.total) }}</b></div>
+        <div class="ticket-foot"><span v-if="ticket.discount > 0">已优惠 ¥{{ money(ticket.discount) }}，</span>实付 <b>¥{{ money(ticket.total) }}</b></div>
       </div>
       <template #footer><el-button @click="successVisible=false">继续购票</el-button><el-button type="primary" @click="goOrders">查看我的订单</el-button></template>
     </el-dialog>
@@ -53,7 +60,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { orderApi, sessionApi } from '../api'
+import { accountApi, orderApi, sessionApi } from '../api'
 import { useUserStore } from '../stores/user'
 import SeatMap from '../components/SeatMap.vue'
 
@@ -67,19 +74,32 @@ const deferring = ref(false)
 const paymentVisible = ref(false)
 const successVisible = ref(false)
 const ticket = ref(null)
-const paymentMethod = ref('ALIPAY')
+const wallet = ref({ balance: 0, coupons: [] })
+const paymentMethod = ref('WALLET')
+const couponId = ref(null)
 const pendingOrder = ref(null)
 const loadError = ref('')
 const nowTimestamp = ref(Date.now())
 let clockTimer
 const total = computed(() => data.value ? selected.value.length * Number(data.value.session.price) : 0)
-const payable = computed(() => total.value)
+const availableCoupons = computed(() => (wallet.value.coupons || []).filter(c => c.status === 0 && Number(c.minAmount || 0) <= total.value))
+const chosenCoupon = computed(() => availableCoupons.value.find(c => c.id === couponId.value))
+const payable = computed(() => {
+  const c = chosenCoupon.value
+  if (!c) return total.value
+  if (c.couponType === 'DISCOUNT') return Math.max(0, total.value * Number(c.discountRate || 1))
+  return Math.max(0, total.value - Number(c.amount || 0))
+})
+const discount = computed(() => total.value - payable.value)
 const saleEnded = computed(() => {
   const showTimestamp = new Date(data.value?.session?.showTime || '').getTime()
   return !Number.isFinite(showTimestamp) || showTimestamp <= nowTimestamp.value
 })
 const money = value => Number(value || 0).toFixed(2)
-const methodText = value => ({ WECHAT: '微信支付', ALIPAY: '支付宝' }[value] || value)
+const methodText = value => ({ WALLET: '钱包余额', WECHAT: '微信支付', ALIPAY: '支付宝' }[value] || value)
+const couponLabel = c => c.couponType === 'DISCOUNT'
+  ? (Number(c.discountRate) * 10 + '折 · 满¥' + money(c.minAmount))
+  : ('¥' + money(c.amount) + ' · 满¥' + money(c.minAmount))
 
 async function loadSeats() {
   const { data: res } = await sessionApi.seats(route.params.sessionId)
@@ -101,6 +121,9 @@ function goOrders() { successVisible.value = false; router.push('/orders') }
 async function openPayment() {
   if (!store.isLogin) { ElMessage.warning('请先登录'); return router.push('/login') }
   if (saleEnded.value) return ElMessage.warning('该场次已开场，不能继续购票')
+  const { data: res } = await accountApi.wallet()
+  wallet.value = res.data || { balance: 0, coupons: [] }
+  couponId.value = null
   paymentVisible.value = true
 }
 async function deferPay() {
@@ -129,7 +152,7 @@ async function submit() {
       if (created.code !== 200) return ElMessage.error(created.message)
       pendingOrder.value = created.data
     }
-    const { data: paid } = await orderApi.pay(pendingOrder.value.id, { paymentMethod: paymentMethod.value })
+    const { data: paid } = await orderApi.pay(pendingOrder.value.id, { paymentMethod: paymentMethod.value, couponId: couponId.value })
     if (paid.code !== 200) return ElMessage.error(paid.message)
     const seatsById = Object.fromEntries(data.value.seats.map(s => [s.id, s]))
     ticket.value = {
@@ -140,6 +163,10 @@ async function submit() {
       seatLabels: selected.value.map(id => { const s = seatsById[id]; return s ? (s.rowNo + '排' + s.colNo + '座' + (s.seatType === '情侣座' ? '（情侣座）' : '')) : '' })
     }
     paymentVisible.value = false; successVisible.value = true; ElMessage.success('购票成功！')
+    if (paymentMethod.value === 'WALLET') {
+      const { data: refreshed } = await accountApi.profile()
+      store.updateUser(refreshed.data)
+    }
   } catch (e) { ElMessage.error(e.response?.data?.message || '支付失败，订单已保留在“我的订单”中') }
   finally { submitting.value = false }
 }

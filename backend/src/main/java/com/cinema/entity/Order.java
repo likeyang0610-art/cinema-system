@@ -20,6 +20,7 @@ public class Order {
     private BigDecimal discountAmount;
     private BigDecimal totalPrice;
     private String paymentMethod;
+    private Long couponId;
     private Integer status;
     private LocalDateTime createTime;
     /** 待支付订单的锁座截止时间，超过后由定时任务自动取消。 */

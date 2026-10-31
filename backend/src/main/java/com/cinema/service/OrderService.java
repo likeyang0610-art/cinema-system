@@ -3,11 +3,14 @@ package com.cinema.service;
 import com.cinema.common.BusinessException;
 import com.cinema.dto.OrderCreateRequest;
 import com.cinema.dto.PaymentRequest;
+import com.cinema.entity.Coupon;
 import com.cinema.entity.Order;
 import com.cinema.entity.OrderItem;
 import com.cinema.entity.Seat;
 import com.cinema.entity.Session;
 import com.cinema.entity.User;
+import com.cinema.entity.WalletTransaction;
+import com.cinema.mapper.CouponMapper;
 import com.cinema.mapper.MovieDailySalesSummaryMapper;
 import com.cinema.mapper.OrderItemMapper;
 import com.cinema.mapper.OrderMapper;
@@ -15,6 +18,7 @@ import com.cinema.mapper.SeatReservationMapper;
 import com.cinema.mapper.SeatMapper;
 import com.cinema.mapper.SessionMapper;
 import com.cinema.mapper.UserMapper;
+import com.cinema.mapper.WalletTransactionMapper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -41,12 +45,15 @@ public class OrderService {
     private final SessionMapper sessionMapper;
     private final SeatMapper seatMapper;
     private final UserMapper userMapper;
+    private final CouponMapper couponMapper;
+    private final WalletTransactionMapper walletTransactionMapper;
     private final SeatReservationMapper seatReservationMapper;
     private final MovieDailySalesSummaryMapper movieDailySalesSummaryMapper;
 
     public OrderService(OrderMapper orderMapper, OrderItemMapper orderItemMapper,
                         SessionMapper sessionMapper, SeatMapper seatMapper,
-                        UserMapper userMapper,
+                        UserMapper userMapper, CouponMapper couponMapper,
+                        WalletTransactionMapper walletTransactionMapper,
                         SeatReservationMapper seatReservationMapper,
                         MovieDailySalesSummaryMapper movieDailySalesSummaryMapper) {
         this.orderMapper = orderMapper;
@@ -54,6 +61,8 @@ public class OrderService {
         this.sessionMapper = sessionMapper;
         this.seatMapper = seatMapper;
         this.userMapper = userMapper;
+        this.couponMapper = couponMapper;
+        this.walletTransactionMapper = walletTransactionMapper;
         this.seatReservationMapper = seatReservationMapper;
         this.movieDailySalesSummaryMapper = movieDailySalesSummaryMapper;
     }
@@ -151,10 +160,48 @@ public class OrderService {
 
         String method = request == null || request.getPaymentMethod() == null
                 ? "ALIPAY" : request.getPaymentMethod().trim().toUpperCase();
-        if (!Set.of("WECHAT", "ALIPAY").contains(method)) throw new BusinessException("不支持的支付方式");
+        if (!Set.of("WALLET", "WECHAT", "ALIPAY").contains(method)) throw new BusinessException("不支持的支付方式");
 
         BigDecimal original = order.getOriginalPrice() == null ? order.getTotalPrice() : order.getOriginalPrice();
         BigDecimal payable = original;
+        Coupon coupon = null;
+        if (request != null && request.getCouponId() != null) {
+            coupon = couponMapper.selectForUpdate(request.getCouponId());
+            if (coupon == null || coupon.getUserId() == null || !coupon.getUserId().equals(userId)
+                    || coupon.getStatus() == null || coupon.getStatus() != 0) {
+                throw new BusinessException("优惠券不可用");
+            }
+            if (coupon.getExpireTime() != null && coupon.getExpireTime().isBefore(LocalDate.now())) {
+                coupon.setStatus(2);
+                couponMapper.updateById(coupon);
+                throw new BusinessException("优惠券已过期");
+            }
+            BigDecimal threshold = coupon.getMinAmount() == null ? BigDecimal.ZERO : coupon.getMinAmount();
+            if (original.compareTo(threshold) < 0) throw new BusinessException("订单金额未达到优惠券使用门槛");
+            if ("DISCOUNT".equalsIgnoreCase(coupon.getCouponType()) && coupon.getDiscountRate() != null) {
+                payable = original.multiply(coupon.getDiscountRate());
+            } else {
+                payable = original.subtract(coupon.getAmount() == null ? BigDecimal.ZERO : coupon.getAmount());
+            }
+            payable = payable.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        }
+
+        if ("WALLET".equals(method)) {
+            User user = userMapper.selectForUpdate(userId);
+            if (user == null) throw new BusinessException("用户不存在");
+            BigDecimal balance = user.getBalance() == null ? BigDecimal.ZERO : user.getBalance();
+            if (balance.compareTo(payable) < 0) throw new BusinessException("钱包余额不足，请先充值或选择其他支付方式");
+            BigDecimal after = balance.subtract(payable);
+            user.setBalance(after);
+            userMapper.updateById(user);
+            addWalletTransaction(userId, payable.negate(), after, "电影票支付", orderId, "PAYMENT");
+        }
+
+        if (coupon != null) {
+            coupon.setStatus(1);
+            couponMapper.updateById(coupon);
+            order.setCouponId(coupon.getId());
+        }
         order.setOriginalPrice(original);
         order.setDiscountAmount(original.subtract(payable));
         order.setTotalPrice(payable);
@@ -200,6 +247,9 @@ public class OrderService {
                         .map(item -> ((Number) item.get("id")).longValue()).toList());
         long ticketCount = validItems.size();
         BigDecimal refundAmount = order.getTotalPrice() == null ? BigDecimal.ZERO : order.getTotalPrice();
+        if ("WALLET".equalsIgnoreCase(order.getPaymentMethod())) {
+            refundToWallet(userId, refundAmount, orderId, "电影票全额退款");
+        }
         orderItemMapper.markAllRefunded(orderId);
         order.setStatus(3);
         order.setTotalPrice(BigDecimal.ZERO);
@@ -214,6 +264,7 @@ public class OrderService {
         if (itemIds == null || itemIds.isEmpty()) throw new BusinessException("请选择要退的座位");
         Order order = orderMapper.selectForUpdate(orderId);
         validateRefundOrder(order, userId);
+        if (order.getCouponId() != null) throw new BusinessException("使用优惠券的订单无法退款");
         if (new HashSet<>(itemIds).size() != itemIds.size()) {
             throw new BusinessException("退票座位不能重复");
         }
@@ -236,6 +287,9 @@ public class OrderService {
         orderMapper.updateById(order);
         seatReservationMapper.deleteByOrderAndSeatIds(orderId,
                 items.stream().map(OrderItem::getSeatId).toList());
+        if ("WALLET".equalsIgnoreCase(order.getPaymentMethod())) {
+            refundToWallet(userId, refundAmount, orderId, "电影票部分退款");
+        }
         applyRefundSummary(order, session, -items.size(), refundAmount.negate(), remaining == 0 ? -1 : 0);
         return orderMapper.selectById(orderId);
     }
@@ -246,6 +300,15 @@ public class OrderService {
         if (order.getStatus() != 1) throw new BusinessException("只有已支付订单可以退票");
     }
 
+    private void refundToWallet(Long userId, BigDecimal amount, Long orderId, String description) {
+        User user = userMapper.selectForUpdate(userId);
+        if (user == null) throw new BusinessException("用户不存在");
+        BigDecimal balance = user.getBalance() == null ? BigDecimal.ZERO : user.getBalance();
+        BigDecimal after = balance.add(amount);
+        user.setBalance(after);
+        userMapper.updateById(user);
+        addWalletTransaction(userId, amount, after, description, orderId, "REFUND");
+    }
 
     private void applyRefundSummary(Order order, Session session, long ticketDelta,
                                     BigDecimal boxOfficeDelta, long orderCountDelta) {
@@ -314,4 +377,16 @@ public class OrderService {
         }
     }
 
+    private void addWalletTransaction(Long userId, BigDecimal amount, BigDecimal balance,
+                                      String description, Long orderId, String type) {
+        WalletTransaction transaction = new WalletTransaction();
+        transaction.setUserId(userId);
+        transaction.setTransactionType(type);
+        transaction.setAmount(amount);
+        transaction.setBalanceAfter(balance);
+        transaction.setDescription(description);
+        transaction.setOrderId(orderId);
+        transaction.setCreateTime(LocalDateTime.now());
+        walletTransactionMapper.insert(transaction);
+    }
 }

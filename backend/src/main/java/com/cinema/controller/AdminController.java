@@ -2,6 +2,7 @@ package com.cinema.controller;
 
 import com.cinema.common.Result;
 import com.cinema.dto.MovieSaveRequest;
+import com.cinema.dto.TaskSaveRequest;
 import com.cinema.entity.Hall;
 import com.cinema.entity.Movie;
 import com.cinema.entity.Session;
@@ -12,8 +13,10 @@ import com.cinema.mapper.SeatMapper;
 import com.cinema.service.MovieService;
 import com.cinema.service.OrderService;
 import com.cinema.service.SessionService;
+import com.cinema.service.AccountService;
 import com.cinema.service.SessionExcelImportService;
 import com.cinema.service.MoviePosterStorageService;
+import com.cinema.entity.RewardTask;
 import com.cinema.entity.Cinema;
 import org.springframework.web.multipart.MultipartFile;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -33,6 +36,7 @@ public class AdminController {
     private final HallMapper hallMapper;
     private final SessionMapper sessionMapper;
     private final SeatMapper seatMapper;
+    private final AccountService accountService;
     private final CinemaMapper cinemaMapper;
     private final SessionExcelImportService sessionExcelImportService;
     private final MoviePosterStorageService moviePosterStorageService;
@@ -40,7 +44,7 @@ public class AdminController {
     public AdminController(MovieService movieService, SessionService sessionService,
                            OrderService orderService, HallMapper hallMapper, SessionMapper sessionMapper,
                            SeatMapper seatMapper,
-                           CinemaMapper cinemaMapper,
+                           AccountService accountService, CinemaMapper cinemaMapper,
                            SessionExcelImportService sessionExcelImportService,
                            MoviePosterStorageService moviePosterStorageService) {
         this.movieService = movieService;
@@ -49,6 +53,7 @@ public class AdminController {
         this.hallMapper = hallMapper;
         this.sessionMapper = sessionMapper;
         this.seatMapper = seatMapper;
+        this.accountService = accountService;
         this.cinemaMapper = cinemaMapper;
         this.sessionExcelImportService = sessionExcelImportService;
         this.moviePosterStorageService = moviePosterStorageService;
@@ -232,4 +237,34 @@ public class AdminController {
         return Result.ok(orderService.allOrdersPage(page, size));
     }
 
+    @GetMapping("/tasks")
+    public Result<List<Map<String, Object>>> tasks() {
+        return Result.ok(accountService.adminTasks());
+    }
+
+    @PostMapping("/tasks")
+    public Result<RewardTask> createTask(@RequestBody TaskSaveRequest request) {
+        return Result.ok(accountService.createTask(request));
+    }
+
+    @PutMapping("/tasks/{taskId}")
+    public Result<RewardTask> updateTask(@PathVariable Long taskId, @RequestBody TaskSaveRequest request) {
+        return Result.ok(accountService.updateTask(taskId, request));
+    }
+
+    @PutMapping("/tasks/{taskId}/reset")
+    public Result<RewardTask> resetTask(@PathVariable Long taskId, @RequestBody TaskSaveRequest request) {
+        return Result.ok(accountService.resetTask(taskId, request));
+    }
+
+    @PutMapping("/tasks/{taskId}/status")
+    public Result<RewardTask> setTaskStatus(@PathVariable Long taskId, @RequestBody Map<String, Integer> request) {
+        return Result.ok(accountService.setTaskStatus(taskId, request.get("status")));
+    }
+
+    @DeleteMapping("/tasks/{taskId}")
+    public Result<Void> deleteTask(@PathVariable Long taskId) {
+        accountService.deleteTask(taskId);
+        return Result.ok();
+    }
 }

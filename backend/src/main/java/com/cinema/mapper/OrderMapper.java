@@ -60,7 +60,7 @@ public interface OrderMapper extends BaseMapper<Order> {
 
     @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, " +
             "o.original_price AS originalPrice, o.discount_amount AS discountAmount, o.total_price AS totalPrice, " +
-            "o.payment_method AS paymentMethod, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
+            "o.payment_method AS paymentMethod, o.coupon_id AS couponId, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
             "m.title AS movieTitle, c.name AS cinemaName, c.address AS cinemaAddress, h.name AS hallName, s.show_time AS showTime " +
             "FROM orders o JOIN session s ON o.session_id = s.id " +
             "JOIN movie m ON s.movie_id = m.id JOIN hall h ON s.hall_id = h.id JOIN cinema c ON h.cinema_id = c.id " +
@@ -69,7 +69,7 @@ public interface OrderMapper extends BaseMapper<Order> {
 
     @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, " +
             "o.original_price AS originalPrice, o.discount_amount AS discountAmount, o.total_price AS totalPrice, " +
-            "o.payment_method AS paymentMethod, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
+            "o.payment_method AS paymentMethod, o.coupon_id AS couponId, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
             "u.username AS username, m.title AS movieTitle, c.name AS cinemaName, c.address AS cinemaAddress, h.name AS hallName, s.show_time AS showTime " +
             "FROM orders o JOIN session s ON o.session_id = s.id " +
             "JOIN movie m ON s.movie_id = m.id JOIN hall h ON s.hall_id = h.id JOIN cinema c ON h.cinema_id = c.id " +
@@ -77,7 +77,7 @@ public interface OrderMapper extends BaseMapper<Order> {
     List<Map<String, Object>> listAllWithDetail();
     @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, " +
             "o.original_price AS originalPrice, o.discount_amount AS discountAmount, o.total_price AS totalPrice, " +
-            "o.payment_method AS paymentMethod, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
+            "o.payment_method AS paymentMethod, o.coupon_id AS couponId, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
             "u.username AS username, m.title AS movieTitle, c.name AS cinemaName, c.address AS cinemaAddress, h.name AS hallName, s.show_time AS showTime " +
             "FROM orders o JOIN session s ON o.session_id = s.id " +
             "JOIN movie m ON s.movie_id = m.id JOIN hall h ON s.hall_id = h.id JOIN cinema c ON h.cinema_id = c.id " +

@@ -53,9 +53,13 @@
     <el-dialog v-model="payVisible" title="支付订单" width="480px">
       <div class="pay-total">订单金额 <strong>¥{{ money(payRow?.originalPrice || payRow?.totalPrice) }}</strong></div>
       <el-radio-group v-model="paymentMethod" class="pay-methods">
+        <el-radio value="WALLET" border>👛 钱包（余额 ¥{{ money(wallet.balance) }}）</el-radio>
         <el-radio value="WECHAT" border>💬 微信支付</el-radio>
         <el-radio value="ALIPAY" border>🔵 支付宝</el-radio>
       </el-radio-group>
+      <el-select v-model="couponId" clearable placeholder="选择优惠券（可选）" style="width:100%">
+        <el-option v-for="c in availableCoupons" :key="c.id" :value="c.id" :label="couponLabel(c)" />
+      </el-select>
       <div class="actual-pay">实付 <strong>¥{{ money(payable) }}</strong></div>
       <template #footer><el-button @click="payVisible=false">取消</el-button><el-button type="primary" @click="confirmPay">确认支付</el-button></template>
     </el-dialog>
@@ -74,7 +78,7 @@
 <script setup>
 import { ref, computed, onBeforeUnmount, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { orderApi } from '../api'
+import { accountApi, orderApi } from '../api'
 import { useUserStore } from '../stores/user'
 
 const store = useUserStore()
@@ -85,16 +89,21 @@ const nowTimestamp = ref(Date.now())
 let clockTimer
 const payVisible = ref(false)
 const payRow = ref(null)
-const paymentMethod = ref('ALIPAY')
+const wallet = ref({ balance: 0, coupons: [] })
+const paymentMethod = ref('WALLET')
+const couponId = ref(null)
 const refundVisible = ref(false)
 const refundRow = ref(null)
 const refundItemIds = ref([])
 const money = value => Number(value || 0).toFixed(2)
-const methodText = value => ({ WECHAT: '微信', ALIPAY: '支付宝' }[value] || (value ? value : '--'))
+const methodText = value => ({ WALLET: '钱包', WECHAT: '微信', ALIPAY: '支付宝' }[value] || (value ? value : '--'))
 const orderAmount = computed(() => Number(payRow.value?.originalPrice || payRow.value?.totalPrice || 0))
-const payable = computed(() => orderAmount.value)
+const availableCoupons = computed(() => (wallet.value.coupons || []).filter(c => c.status === 0 && Number(c.minAmount || 0) <= orderAmount.value))
+const chosenCoupon = computed(() => availableCoupons.value.find(c => c.id === couponId.value))
+const payable = computed(() => chosenCoupon.value ? Math.max(0, chosenCoupon.value.couponType === 'DISCOUNT' ? orderAmount.value * Number(chosenCoupon.value.discountRate) : orderAmount.value - Number(chosenCoupon.value.amount)) : orderAmount.value)
 const activeRefundItems = computed(() => activeItems(refundRow.value))
 const refundAmount = computed(() => activeRefundItems.value.filter(it => refundItemIds.value.includes(it.id)).reduce((sum, it) => sum + Number(it.price || 0), 0))
+const couponLabel = c => c.couponType === 'DISCOUNT' ? (Number(c.discountRate) * 10 + '折券') : ('¥' + money(c.amount) + ' 满减券')
 const pagedOrders = computed(() => {
   const start = (currentPage.value - 1) * pageSize
   return orders.value.slice(start, start + pageSize)
@@ -116,11 +125,15 @@ async function load() {
 async function openPay(row) {
   if (hasStarted(row)) return ElMessage.warning('该场次已开场，订单不能继续支付')
   payRow.value = row
+  couponId.value = null
+  const { data } = await accountApi.wallet()
+  wallet.value = data.data || { balance: 0, coupons: [] }
   payVisible.value = true
 }
 async function confirmPay() {
   if (hasStarted(payRow.value)) return ElMessage.warning('该场次已开场，订单不能继续支付')
-  const { data } = await orderApi.pay(payRow.value.id, { paymentMethod: paymentMethod.value })
+  if (paymentMethod.value === 'WALLET' && Number(wallet.value.balance) < payable.value) return ElMessage.warning('钱包余额不足')
+  const { data } = await orderApi.pay(payRow.value.id, { paymentMethod: paymentMethod.value, couponId: couponId.value })
   if (data.code === 200) { ElMessage.success('支付成功'); payVisible.value = false; load() } else ElMessage.error(data.message)
 }
 async function cancel(row) {
@@ -130,7 +143,9 @@ async function cancel(row) {
 }
 async function refund(row) {
   if (hasStarted(row)) return ElMessage.warning('该场次已开场，不能退票')
-  const message = '确认退票？退款将原路退回'
+  const message = row.couponId
+    ? '该订单可全部退款，但已使用的优惠券无法返还，是否继续？'
+    : '确认退票？退款将原路退回'
   await ElMessageBox.confirm(message, '退票确认', { type: 'warning' })
   const { data } = await orderApi.refund(row.id)
   data.code === 200 ? (ElMessage.success(refundSuccessText(row)), load()) : ElMessage.error(data.message)
@@ -140,6 +155,7 @@ function activeItems(row) {
 }
 function openPartialRefund(row) {
   if (hasStarted(row)) return ElMessage.warning('该场次已开场，不能退票')
+  if (row.couponId) return ElMessageBox.alert('已使用优惠券，不可部分退款，仅可全退款。', '无法部分退款', { type: 'warning' })
   refundRow.value = row
   refundItemIds.value = []
   refundVisible.value = true
@@ -173,7 +189,7 @@ function pendingExpireText(row) {
   return `剩余 ${minutes}分${String(seconds).padStart(2, '0')}秒`
 }
 function refundSuccessText(row) {
-  return ({ WECHAT: '退票成功，退款已原路退回微信', ALIPAY: '退票成功，退款已原路退回支付宝' }[String(row.paymentMethod || '').toUpperCase()]
+  return ({ WALLET: '退票成功，退款已退回钱包', WECHAT: '退票成功，退款已原路退回微信', ALIPAY: '退票成功，退款已原路退回支付宝' }[String(row.paymentMethod || '').toUpperCase()]
     || '退票成功，退款已按原支付渠道退回')
 }
 
