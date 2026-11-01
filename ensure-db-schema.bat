@@ -35,6 +35,13 @@ if errorlevel 1 (
     echo       [ERROR] Legacy database routine cleanup failed.
     exit /b 1
   )
+echo       Applying concert booking increment...
+"%MYSQL_EXE%" -uroot --default-character-set=utf8mb4 < "%PROJECT_ROOT%sql\concert_increment.sql"
+if errorlevel 1 (
+    echo       [ERROR] Concert migration failed.
+    exit /b 1
+)
+
 echo       Java transaction services are ready.
 
 exit /b 0

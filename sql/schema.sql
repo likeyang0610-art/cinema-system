@@ -5,6 +5,12 @@
 USE DB;
 SET NAMES utf8mb4;
 
+DROP TABLE IF EXISTS concert_ticket_tier;
+DROP TABLE IF EXISTS concert_session;
+DROP TABLE IF EXISTS concert_event;
+DROP TABLE IF EXISTS concert_artist_member;
+DROP TABLE IF EXISTS concert_artist;
+DROP TABLE IF EXISTS concert_agency;
 DROP TABLE IF EXISTS user_task;
 DROP TABLE IF EXISTS user_movie_favorite;
 DROP TABLE IF EXISTS wallet_transaction;
@@ -158,7 +164,11 @@ CREATE TABLE orders (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
   order_no    VARCHAR(32) NOT NULL UNIQUE COMMENT '订单号',
   user_id     BIGINT NOT NULL COMMENT '用户ID',
-  session_id  BIGINT NOT NULL COMMENT '场次ID',
+  session_id  BIGINT DEFAULT NULL COMMENT '电影场次ID',
+  order_type VARCHAR(20) NOT NULL DEFAULT 'MOVIE',
+  concert_session_id BIGINT DEFAULT NULL,
+  ticket_tier_id BIGINT DEFAULT NULL,
+  quantity INT NOT NULL DEFAULT 1,
   original_price DECIMAL(10,2) DEFAULT NULL COMMENT '优惠前金额',
   discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '优惠金额',
   total_price DECIMAL(10,2) NOT NULL COMMENT '总价',
@@ -185,7 +195,11 @@ CREATE TABLE orders (
 -- 这样过期/取消后的座位可以再次通过 INSERT 竞争。
 CREATE TABLE seat_reservation (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-  session_id  BIGINT NOT NULL COMMENT '场次ID',
+  session_id  BIGINT DEFAULT NULL COMMENT '电影场次ID',
+  order_type VARCHAR(20) NOT NULL DEFAULT 'MOVIE',
+  concert_session_id BIGINT DEFAULT NULL,
+  ticket_tier_id BIGINT DEFAULT NULL,
+  quantity INT NOT NULL DEFAULT 1,
   seat_id     BIGINT NOT NULL COMMENT '座位ID',
   order_id    BIGINT NOT NULL COMMENT '占用该座位的订单ID',
   expire_time DATETIME DEFAULT NULL COMMENT '待支付预占截止时间，已支付后仅作历史字段',
@@ -285,3 +299,42 @@ CREATE TABLE review (
   FOREIGN KEY (user_id) REFERENCES `user`(id),
   FOREIGN KEY (movie_id) REFERENCES movie(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='评价表';
+
+-- 演唱会增量：可在已有影院数据库执行，保留原有数据；可重复执行。
+USE DB;
+CREATE TABLE IF NOT EXISTS concert_agency (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, owner_id BIGINT NOT NULL UNIQUE,
+ name VARCHAR(100) NOT NULL, license_no VARCHAR(64) NOT NULL UNIQUE,
+ contact_name VARCHAR(50) NOT NULL, contact_phone VARCHAR(30) NOT NULL,
+ status VARCHAR(20) NOT NULL DEFAULT 'PENDING', review_note VARCHAR(500),
+ reviewer_id BIGINT, reviewed_at DATETIME, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (owner_id) REFERENCES `user`(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS concert_artist (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, agency_id BIGINT NOT NULL,
+ name VARCHAR(100) NOT NULL, introduction VARCHAR(2000),
+ FOREIGN KEY (agency_id) REFERENCES concert_agency(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS concert_artist_member (
+ artist_id BIGINT NOT NULL, user_id BIGINT NOT NULL, PRIMARY KEY (artist_id,user_id),
+ FOREIGN KEY (artist_id) REFERENCES concert_artist(id), FOREIGN KEY (user_id) REFERENCES `user`(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS concert_event (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, artist_id BIGINT NOT NULL,
+ title VARCHAR(150) NOT NULL, description TEXT, poster_url VARCHAR(500),
+ status VARCHAR(20) NOT NULL DEFAULT 'DRAFT', created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY (artist_id) REFERENCES concert_artist(id), INDEX idx_event_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS concert_session (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, event_id BIGINT NOT NULL,
+ city VARCHAR(50) NOT NULL, venue VARCHAR(150) NOT NULL, show_time DATETIME NOT NULL,
+ sale_start DATETIME NOT NULL, sale_end DATETIME NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'OPEN',
+ FOREIGN KEY (event_id) REFERENCES concert_event(id), INDEX idx_concert_show (show_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS concert_ticket_tier (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, session_id BIGINT NOT NULL,
+ name VARCHAR(60) NOT NULL, price DECIMAL(10,2) NOT NULL,
+ capacity INT NOT NULL, remaining INT NOT NULL,
+ FOREIGN KEY (session_id) REFERENCES concert_session(id), UNIQUE KEY uk_tier_name (session_id,name),
+ CHECK (price > 0), CHECK (remaining >= 0 AND remaining <= capacity)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

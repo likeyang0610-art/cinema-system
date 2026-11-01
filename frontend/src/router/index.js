@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '../stores/user'
 
 const routes = [
+  { path: '/concerts/manage', component: () => import('../views/ConcertManage.vue') },
   { path: '/', component: () => import('../views/Home.vue') },
   { path: '/movies', component: () => import('../views/MovieCatalog.vue') },
   { path: '/login', component: () => import('../views/Login.vue') },
@@ -22,7 +23,7 @@ const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  if (['/profile', '/favorites'].includes(to.path) && !useUserStore().isLogin) {
+  if (['/profile', '/favorites', '/concerts/manage'].includes(to.path) && !useUserStore().isLogin) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   if (to.path === '/admin' && !useUserStore().isAdmin) {

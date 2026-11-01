@@ -11,6 +11,7 @@
       </div>
       <div class="nav">
         <el-button text @click="$router.push('/')">首页</el-button>
+        <el-button v-if="store.isLogin" text @click="$router.push('/concerts/manage')">演出工作台</el-button>
         <el-button v-if="store.isLogin && !store.isAdmin" text @click="$router.push('/favorites')">我的收藏</el-button>
         <el-button v-if="store.isLogin && !store.isAdmin" text @click="$router.push('/orders')">我的订单</el-button>
         <el-button v-if="store.isAdmin" text @click="$router.push('/admin')">管理后台</el-button>
