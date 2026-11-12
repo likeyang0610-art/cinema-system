@@ -16,6 +16,10 @@ public class Order {
     private String orderNo;
     private Long userId;
     private Long sessionId;
+    private String orderType;
+    private Long concertSessionId;
+    private Long ticketTierId;
+    private Integer quantity;
     private BigDecimal originalPrice;
     private BigDecimal discountAmount;
     private BigDecimal totalPrice;

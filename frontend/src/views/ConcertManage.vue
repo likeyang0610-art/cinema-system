@@ -1,6 +1,6 @@
 <template>
   <div class="manage" v-loading="loading">
-    <div class="workspace-head"><div><small>LIVE WORKSPACE</small><h1>{{ store.isAdmin ? '演出平台管理' : '入驻与演出工作台' }}</h1><p>{{ store.isAdmin ? '审核入驻申请，查看艺人授权与演出内容。' : '从公司入驻，到艺人授权，再到你的下一场演出。' }}</p></div><el-button @click="$router.push('/')">返回电影首页</el-button></div>
+    <div class="workspace-head"><div><small>LIVE WORKSPACE</small><h1>{{ store.isAdmin ? '演出平台管理' : '入驻与演出工作台' }}</h1><p>{{ store.isAdmin ? '审核入驻申请，查看艺人授权与演出内容。' : '从公司入驻，到艺人授权，再到你的下一场演出。' }}</p></div><el-button @click="$router.push('/concerts')">查看演出大厅</el-button></div>
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />
     <el-tabs v-model="tab" class="workspace-tabs">
       <el-tab-pane :label="store.isAdmin ? '入驻审核' : '公司入驻'" name="agencies">
@@ -22,7 +22,7 @@
         <el-button type="primary" :disabled="!eligibleArtists.length" @click="open('event')">创建演出</el-button>
         <el-empty v-if="!events.length" description="暂无演出。先创建演出，再配置场次与票档，最后发布。" />
         <el-card v-for="e in events" :key="e.id" shadow="never" class="show-card">
-          <div class="row-head"><div><el-tag :type="tagType(e.status)">{{ label(e.status) }}</el-tag><h2>{{ e.title }}</h2><p>{{ e.artistName }} · {{ e.agencyName }}</p></div><div class="event-actions"><el-button @click="open('event',e)">编辑演出</el-button><el-button @click="open('session',null,e.id)">添加场次</el-button><el-button v-if="e.status!=='PUBLISHED'" type="success" @click="setStatus(e,'PUBLISHED')">发布演出</el-button><el-button v-else type="warning" @click="setStatus(e,'CLOSED')">停售下架</el-button></div></div>
+          <div class="row-head"><div><el-tag :type="tagType(e.status)">{{ label(e.status) }}</el-tag><h2>{{ e.title }}</h2><p>{{ e.artistName }} · {{ e.agencyName }}</p></div><div class="event-actions"><el-button @click="open('event',e)">编辑演出</el-button><el-button @click="open('session',null,e.id)">添加场次</el-button><el-button v-if="e.status!=='PUBLISHED'" type="success" @click="setStatus(e,'PUBLISHED')">发布演出</el-button><el-button v-else type="warning" @click="setStatus(e,'CLOSED')">停售下架</el-button><el-button v-if="e.status==='PUBLISHED'" text @click="$router.push(`/concerts/${e.id}`)">预览</el-button></div></div>
           <div v-for="s in e.sessions" :key="s.id" class="session-block"><div class="row-head"><div><strong>{{ formatDate(s.showTime) }} · {{ s.city }} / {{ s.venue }}</strong><p>售票 {{ formatDate(s.saleStart) }} — {{ formatDate(s.saleEnd) }} <el-tag size="small">{{ label(s.status) }}</el-tag></p></div><div><el-button size="small" @click="open('session',s,e.id)">编辑场次</el-button><el-button size="small" @click="open('tier',null,s.id)">新增票档</el-button></div></div>
             <el-table :data="s.tiers" size="small"><el-table-column prop="name" label="票档"/><el-table-column prop="price" label="票价（元）"/><el-table-column prop="capacity" label="总库存"/><el-table-column prop="remaining" label="余票"/><el-table-column label="已售 / 预占"><template #default="{row}">{{ row.capacity-row.remaining }}</template></el-table-column><el-table-column label="操作"><template #default="{row}"><el-button link type="primary" @click="open('tier',row,s.id)">编辑</el-button></template></el-table-column></el-table>
           </div><p v-if="!e.sessions.length" class="empty-note">尚未添加场次，配置场次和票档后才能发布。</p>

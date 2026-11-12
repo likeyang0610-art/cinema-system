@@ -1,15 +1,17 @@
 <template>
   <div>
     <h3>我的订单</h3>
+    <el-radio-group v-model="orderFilter" style="margin-top:16px" @change="currentPage=1"><el-radio-button value="ALL">全部订单</el-radio-button><el-radio-button value="MOVIE">电影票</el-radio-button><el-radio-button value="CONCERT">演唱会</el-radio-button></el-radio-group>
     <el-table :data="pagedOrders" border stripe class="orders-table" table-layout="fixed">
       <el-table-column prop="orderNo" label="订单号" width="180" />
-      <el-table-column prop="movieTitle" label="影片" width="145" />
-      <el-table-column prop="hallName" label="影厅" width="110" />
+      <el-table-column prop="movieTitle" label="电影 / 演出" width="145" />
+      <el-table-column prop="hallName" label="影厅 / 票档" width="110" />
       <el-table-column label="场次时间" width="165">
         <template #default="{ row }">{{ row.showTime }}</template>
       </el-table-column>
-      <el-table-column label="座位" min-width="150">
+      <el-table-column label="座位 / 张数" min-width="150">
         <template #default="{ row }">
+          <el-tag v-if="row.orderType === 'CONCERT'" type="success">{{ row.quantity }} 张 · {{ row.tierName }}</el-tag>
           <el-tag v-for="it in row.items" :key="it.id" size="small" style="margin:2px" :type="it.status === 1 ? 'info' : ''" :effect="it.status === 1 ? 'plain' : 'light'">
             {{ it.rowNo }}排{{ it.colNo }}座{{ it.status === 1 ? '（已退）' : '' }}
           </el-tag>
@@ -35,18 +37,18 @@
           <el-button v-if="row.status === 0 && !hasStarted(row)" type="success" size="small" @click="openPay(row)">支付</el-button>
           <el-button v-if="row.status === 0 && !hasStarted(row)" size="small" @click="cancel(row)">取消</el-button>
           <el-button v-if="row.status === 1 && !hasStarted(row)" type="warning" size="small" @click="refund(row)">退票</el-button>
-          <el-button v-if="row.status === 1 && !hasStarted(row) && activeItems(row).length > 1" type="warning" plain size="small" @click="openPartialRefund(row)">部分退票</el-button>
+          <el-button v-if="row.status === 1 && !hasStarted(row) && row.orderType !== 'CONCERT' && activeItems(row).length > 1" type="warning" plain size="small" @click="openPartialRefund(row)">部分退票</el-button>
           <span v-if="row.status === 1 && hasStarted(row)" class="show-started">已开场</span>
         </template>
       </el-table-column>
     </el-table>
     <el-empty v-if="!orders.length" description="暂无订单，去看场电影吧" />
-    <div v-if="orders.length > pageSize" class="orders-pagination">
+    <div v-if="filteredOrders.length > pageSize" class="orders-pagination">
       <el-pagination
         v-model:current-page="currentPage"
         background
         layout="total, prev, pager, next"
-        :total="orders.length"
+        :total="filteredOrders.length"
         :page-size="pageSize"
       />
     </div>
@@ -84,6 +86,8 @@ import { useUserStore } from '../stores/user'
 const store = useUserStore()
 const orders = ref([])
 const currentPage = ref(1)
+const orderFilter = ref('ALL')
+const filteredOrders = computed(() => orders.value.filter(o => orderFilter.value==='ALL' || (o.orderType || 'MOVIE')===orderFilter.value))
 const pageSize = 30
 const nowTimestamp = ref(Date.now())
 let clockTimer
@@ -106,7 +110,7 @@ const refundAmount = computed(() => activeRefundItems.value.filter(it => refundI
 const couponLabel = c => c.couponType === 'DISCOUNT' ? (Number(c.discountRate) * 10 + '折券') : ('¥' + money(c.amount) + ' 满减券')
 const pagedOrders = computed(() => {
   const start = (currentPage.value - 1) * pageSize
-  return orders.value.slice(start, start + pageSize)
+  return filteredOrders.value.slice(start, start + pageSize)
 })
 
 const statusMap = { 0: ['待支付', 'warning'], 1: ['已支付', 'success'], 2: ['已取消', 'info'], 3: ['已退票', 'danger'], 4: ['未支付', 'info'] }

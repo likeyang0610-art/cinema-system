@@ -58,29 +58,29 @@ public interface OrderMapper extends BaseMapper<Order> {
     @Select("SELECT seat_id FROM seat_reservation WHERE session_id = #{sessionId}")
     List<Long> listSoldSeatIds(@Param("sessionId") Long sessionId);
 
-    @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, " +
+    @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, o.order_type AS orderType, o.concert_session_id AS concertSessionId, o.ticket_tier_id AS ticketTierId, o.quantity, t.name AS tierName, " +
             "o.original_price AS originalPrice, o.discount_amount AS discountAmount, o.total_price AS totalPrice, " +
             "o.payment_method AS paymentMethod, o.coupon_id AS couponId, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
-            "m.title AS movieTitle, c.name AS cinemaName, c.address AS cinemaAddress, h.name AS hallName, s.show_time AS showTime " +
-            "FROM orders o JOIN session s ON o.session_id = s.id " +
-            "JOIN movie m ON s.movie_id = m.id JOIN hall h ON s.hall_id = h.id JOIN cinema c ON h.cinema_id = c.id " +
+            "COALESCE(e.title,m.title) AS movieTitle, COALESCE(cs.venue,c.name) AS cinemaName, c.address AS cinemaAddress, COALESCE(t.name,h.name) AS hallName, COALESCE(cs.show_time,s.show_time) AS showTime " +
+            "FROM orders o LEFT JOIN session s ON o.session_id = s.id " +
+            "LEFT JOIN movie m ON s.movie_id = m.id LEFT JOIN hall h ON s.hall_id = h.id LEFT JOIN cinema c ON h.cinema_id = c.id LEFT JOIN concert_session cs ON cs.id=o.concert_session_id LEFT JOIN concert_event e ON e.id=cs.event_id LEFT JOIN concert_ticket_tier t ON t.id=o.ticket_tier_id " +
             "WHERE o.user_id = #{userId} ORDER BY o.create_time DESC")
     List<Map<String, Object>> listByUser(@Param("userId") Long userId);
 
-    @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, " +
+    @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, o.order_type AS orderType, o.concert_session_id AS concertSessionId, o.ticket_tier_id AS ticketTierId, o.quantity, t.name AS tierName, " +
             "o.original_price AS originalPrice, o.discount_amount AS discountAmount, o.total_price AS totalPrice, " +
             "o.payment_method AS paymentMethod, o.coupon_id AS couponId, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
-            "u.username AS username, m.title AS movieTitle, c.name AS cinemaName, c.address AS cinemaAddress, h.name AS hallName, s.show_time AS showTime " +
-            "FROM orders o JOIN session s ON o.session_id = s.id " +
-            "JOIN movie m ON s.movie_id = m.id JOIN hall h ON s.hall_id = h.id JOIN cinema c ON h.cinema_id = c.id " +
+            "u.username AS username, COALESCE(e.title,m.title) AS movieTitle, COALESCE(cs.venue,c.name) AS cinemaName, c.address AS cinemaAddress, COALESCE(t.name,h.name) AS hallName, COALESCE(cs.show_time,s.show_time) AS showTime " +
+            "FROM orders o LEFT JOIN session s ON o.session_id = s.id " +
+            "LEFT JOIN movie m ON s.movie_id = m.id LEFT JOIN hall h ON s.hall_id = h.id LEFT JOIN cinema c ON h.cinema_id = c.id LEFT JOIN concert_session cs ON cs.id=o.concert_session_id LEFT JOIN concert_event e ON e.id=cs.event_id LEFT JOIN concert_ticket_tier t ON t.id=o.ticket_tier_id " +
             "JOIN `user` u ON o.user_id = u.id ORDER BY o.create_time DESC")
     List<Map<String, Object>> listAllWithDetail();
-    @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, " +
+    @Select("SELECT o.id, o.order_no AS orderNo, o.user_id AS userId, o.session_id AS sessionId, o.order_type AS orderType, o.concert_session_id AS concertSessionId, o.ticket_tier_id AS ticketTierId, o.quantity, t.name AS tierName, " +
             "o.original_price AS originalPrice, o.discount_amount AS discountAmount, o.total_price AS totalPrice, " +
             "o.payment_method AS paymentMethod, o.coupon_id AS couponId, o.status, o.create_time AS createTime, o.expire_time AS expireTime, o.pay_time AS payTime, " +
-            "u.username AS username, m.title AS movieTitle, c.name AS cinemaName, c.address AS cinemaAddress, h.name AS hallName, s.show_time AS showTime " +
-            "FROM orders o JOIN session s ON o.session_id = s.id " +
-            "JOIN movie m ON s.movie_id = m.id JOIN hall h ON s.hall_id = h.id JOIN cinema c ON h.cinema_id = c.id " +
+            "u.username AS username, COALESCE(e.title,m.title) AS movieTitle, COALESCE(cs.venue,c.name) AS cinemaName, c.address AS cinemaAddress, COALESCE(t.name,h.name) AS hallName, COALESCE(cs.show_time,s.show_time) AS showTime " +
+            "FROM orders o LEFT JOIN session s ON o.session_id = s.id " +
+            "LEFT JOIN movie m ON s.movie_id = m.id LEFT JOIN hall h ON s.hall_id = h.id LEFT JOIN cinema c ON h.cinema_id = c.id LEFT JOIN concert_session cs ON cs.id=o.concert_session_id LEFT JOIN concert_event e ON e.id=cs.event_id LEFT JOIN concert_ticket_tier t ON t.id=o.ticket_tier_id " +
             "JOIN `user` u ON o.user_id = u.id ORDER BY o.create_time DESC LIMIT #{offset}, #{size}")
     List<Map<String, Object>> listAllWithDetailPage(@Param("offset") int offset, @Param("size") int size);
 

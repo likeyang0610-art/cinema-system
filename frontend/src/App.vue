@@ -10,7 +10,8 @@
         </button>
       </div>
       <div class="nav">
-        <el-button text @click="$router.push('/')">首页</el-button>
+        <el-button text @click="$router.push('/')">电影</el-button>
+        <el-button text @click="$router.push('/concerts')">演唱会</el-button>
         <el-button v-if="store.isLogin" text @click="$router.push('/concerts/manage')">演出工作台</el-button>
         <el-button v-if="store.isLogin && !store.isAdmin" text @click="$router.push('/favorites')">我的收藏</el-button>
         <el-button v-if="store.isLogin && !store.isAdmin" text @click="$router.push('/orders')">我的订单</el-button>
@@ -103,4 +104,7 @@ body { font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; background: #f
 .profile-chip .avatar-letter { display:flex; width:100%; height:100%; align-items:center; justify-content:center; line-height:1; padding:0; transform:translateY(-.5px); }
 .main { padding: 20px 28px; max-width: 1280px; margin: 0 auto; width: 100%; }
 .main.main--profile { padding-left: 16px; padding-right: 16px; max-width: 1480px; overflow-x: hidden; }
+.header { height:auto!important;min-height:72px;padding:12px 28px;grid-template-columns:auto minmax(160px,1fr) auto; }
+@media(max-width:1100px){.header{grid-template-columns:auto 1fr;gap:12px}.nav{grid-column:1/-1;justify-self:start;justify-content:flex-start}.search{justify-self:end}.brand{font-size:18px}}
+@media(max-width:600px){.header{padding:12px 16px;grid-template-columns:1fr}.search{justify-self:start;max-width:none}.nav{gap:2px}.main{padding:16px}.nav .el-button{margin-left:0}}
 </style>

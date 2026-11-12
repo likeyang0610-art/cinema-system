@@ -5,6 +5,7 @@ import com.cinema.common.Result;
 import com.cinema.dto.OrderCreateRequest;
 import com.cinema.dto.PaymentRequest;
 import com.cinema.entity.Order;
+import com.cinema.entity.User;
 import com.cinema.service.AuthService;
 import com.cinema.service.OrderService;
 import org.springframework.web.bind.annotation.*;
@@ -64,8 +65,9 @@ public class OrderController {
 
     private Long requireUser(String token) {
         if (token != null && token.startsWith("Bearer ")) token = token.substring(7);
-        Long userId = authService.getUserId(token);
-        if (userId == null) throw new BusinessException(401, "请先登录");
-        return userId;
+        User user = authService.getUser(token);
+        if (user == null || user.getStatus() == null || user.getStatus() != 1)
+            throw new BusinessException(401, "请先登录有效账号");
+        return user.getId();
     }
 }

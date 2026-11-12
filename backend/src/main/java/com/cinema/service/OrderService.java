@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
+    private final ConcertService concertService;
     private final OrderMapper orderMapper;
     private final OrderItemMapper orderItemMapper;
     private final SessionMapper sessionMapper;
@@ -50,12 +51,13 @@ public class OrderService {
     private final SeatReservationMapper seatReservationMapper;
     private final MovieDailySalesSummaryMapper movieDailySalesSummaryMapper;
 
-    public OrderService(OrderMapper orderMapper, OrderItemMapper orderItemMapper,
+    public OrderService(ConcertService concertService, OrderMapper orderMapper, OrderItemMapper orderItemMapper,
                         SessionMapper sessionMapper, SeatMapper seatMapper,
                         UserMapper userMapper, CouponMapper couponMapper,
                         WalletTransactionMapper walletTransactionMapper,
                         SeatReservationMapper seatReservationMapper,
                         MovieDailySalesSummaryMapper movieDailySalesSummaryMapper) {
+        this.concertService = concertService;
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.sessionMapper = sessionMapper;
@@ -69,6 +71,8 @@ public class OrderService {
 
     @Transactional(rollbackFor = Exception.class)
     public Order create(OrderCreateRequest request) {
+        if ("CONCERT".equals(request.getOrderType())) return concertService.createOrder(request);
+        if (request.getOrderType() != null && !"MOVIE".equals(request.getOrderType())) throw new BusinessException("订单类型无效");
         if (request.getSeatIds() == null || request.getSeatIds().isEmpty()) {
             throw new BusinessException("请选择座位");
         }
@@ -102,6 +106,8 @@ public class OrderService {
         order.setOrderNo(generateOrderNo());
         order.setUserId(request.getUserId());
         order.setSessionId(request.getSessionId());
+        order.setOrderType("MOVIE");
+        order.setQuantity(seats.size());
         order.setOriginalPrice(total);
         order.setDiscountAmount(BigDecimal.ZERO);
         order.setTotalPrice(total);
@@ -150,13 +156,16 @@ public class OrderService {
         if ((order.getExpireTime() != null && !order.getExpireTime().isAfter(now))
                 || (order.getExpireTime() == null && order.getCreateTime() != null
                 && !order.getCreateTime().plusMinutes(15).isAfter(now))) {
-            order.setStatus(2);
-            orderMapper.updateById(order);
-            throw new BusinessException("订单已超过15分钟，已自动取消");
+            throw new BusinessException("订单支付时限已过，请刷新订单列表");
         }
-        Session session = sessionMapper.selectById(order.getSessionId());
-        if (session == null) throw new BusinessException("场次不存在");
-        ensureBeforeShow(session, "该场次已开场，订单不能继续支付");
+        boolean concert = "CONCERT".equals(order.getOrderType());
+        Session session = null;
+        if (concert) concertService.ensureBeforeShow(order);
+        else {
+            session = sessionMapper.selectById(order.getSessionId());
+            if (session == null) throw new BusinessException("场次不存在");
+            ensureBeforeShow(session, "该场次已开场，订单不能继续支付");
+        }
 
         String method = request == null || request.getPaymentMethod() == null
                 ? "ALIPAY" : request.getPaymentMethod().trim().toUpperCase();
@@ -194,7 +203,7 @@ public class OrderService {
             BigDecimal after = balance.subtract(payable);
             user.setBalance(after);
             userMapper.updateById(user);
-            addWalletTransaction(userId, payable.negate(), after, "电影票支付", orderId, "PAYMENT");
+            addWalletTransaction(userId, payable.negate(), after, concert ? "演唱会购票支付" : "电影票支付", orderId, "PAYMENT");
         }
 
         if (coupon != null) {
@@ -209,6 +218,7 @@ public class OrderService {
         order.setStatus(1);
         order.setPayTime(now);
         orderMapper.updateById(order);
+        if (concert) return orderMapper.selectById(orderId);
         Session paidSession = session;
         boolean presale = paidSession.getShowTime() != null
                 && paidSession.getShowTime().toLocalDate().isAfter(now.toLocalDate());
@@ -231,6 +241,7 @@ public class OrderService {
         orderMapper.updateById(order);
         // 订单状态和座位预占必须在同一事务中释放，避免取消后座位仍不可售。
         orderMapper.releaseReservationsByOrderId(orderId);
+        if ("CONCERT".equals(order.getOrderType())) concertService.release(order);
         return order;
     }
 
@@ -238,6 +249,16 @@ public class OrderService {
     public Order refund(Long orderId, Long userId) {
         Order order = orderMapper.selectForUpdate(orderId);
         validateRefundOrder(order, userId);
+        if ("CONCERT".equals(order.getOrderType())) {
+            concertService.ensureBeforeShow(order);
+            if ("WALLET".equalsIgnoreCase(order.getPaymentMethod()))
+                refundToWallet(userId, order.getTotalPrice(), orderId, "演唱会全额退款");
+            concertService.release(order);
+            order.setStatus(3);
+            order.setTotalPrice(BigDecimal.ZERO);
+            orderMapper.updateById(order);
+            return order;
+        }
         Session session = sessionMapper.selectById(order.getSessionId());
         if (session == null) throw new BusinessException("场次不存在");
         ensureBeforeShow(session, "该场次已开场，不能退票");
@@ -264,6 +285,7 @@ public class OrderService {
         if (itemIds == null || itemIds.isEmpty()) throw new BusinessException("请选择要退的座位");
         Order order = orderMapper.selectForUpdate(orderId);
         validateRefundOrder(order, userId);
+        if ("CONCERT".equals(order.getOrderType())) throw new BusinessException("演唱会订单请使用整单退款");
         if (order.getCouponId() != null) throw new BusinessException("使用优惠券的订单无法退款");
         if (new HashSet<>(itemIds).size() != itemIds.size()) {
             throw new BusinessException("退票座位不能重复");
@@ -361,6 +383,7 @@ public class OrderService {
     @Transactional
     public void expirePendingOrders() {
         LocalDateTime now = LocalDateTime.now();
+        concertService.expireOrders();
         orderMapper.expirePendingOrders(now);
         orderMapper.releaseExpiredReservations(now);
     }

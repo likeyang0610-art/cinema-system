@@ -206,4 +206,45 @@ public class ConcertService {
         if(db.queryForObject("SELECT COUNT(*) FROM orders WHERE ticket_tier_id=?",Integer.class,tierId)>0 && (!r.name().trim().equals(old.get("name")) || r.price().compareTo((BigDecimal)old.get("price"))!=0)) throw new BusinessException("已有订单的票档不能修改名称和票价");
         db.update("UPDATE concert_ticket_tier SET name=?,price=?,capacity=?,remaining=? WHERE id=?",text(r.name(),60,"票档名称"),r.price(),r.capacity(),r.capacity()-used,tierId);
     }
+    @Transactional
+    public Order createOrder(OrderCreateRequest r) {
+        if(r.getTicketTierId()==null || r.getQuantity()==null || r.getQuantity()<1 || r.getQuantity()>6) throw new BusinessException("请选择票档，每单限购1至6张");
+        Map<String,Object> tier=one("SELECT * FROM concert_ticket_tier WHERE id=?",r.getTicketTierId());
+        Map<String,Object> s=one("SELECT * FROM concert_session WHERE id=?",id(tier,"session_id"));
+        Map<String,Object> e=one("SELECT * FROM concert_event WHERE id=? FOR UPDATE",id(s,"event_id"));
+        s=one("SELECT * FROM concert_session WHERE id=? FOR UPDATE",id(tier,"session_id"));
+        LocalDateTime now=LocalDateTime.now();
+        if(!"PUBLISHED".equals(e.get("status")) || !"OPEN".equals(s.get("status")) || now.isBefore((LocalDateTime)s.get("sale_start")) || !now.isBefore((LocalDateTime)s.get("sale_end"))) throw new BusinessException("该场次未开售或已停售");
+        if(db.queryForObject("SELECT COUNT(*) FROM concert_artist a JOIN concert_agency g ON g.id=a.agency_id WHERE a.id=? AND g.status='APPROVED'",Integer.class,e.get("artist_id"))==0) throw new BusinessException("主办公司尚未通过审核");
+        tier=one("SELECT * FROM concert_ticket_tier WHERE id=? FOR UPDATE",r.getTicketTierId());
+        if(db.update("UPDATE concert_ticket_tier SET remaining=remaining-? WHERE id=? AND remaining>=?",r.getQuantity(),r.getTicketTierId(),r.getQuantity())!=1) throw new BusinessException("该票档余票不足");
+        BigDecimal total=((BigDecimal)tier.get("price")).multiply(BigDecimal.valueOf(r.getQuantity()));
+        Order o=new Order(); o.setOrderNo("CON"+UUID.randomUUID().toString().replace("-","").substring(0,28));
+        o.setUserId(r.getUserId()); o.setOrderType("CONCERT"); o.setConcertSessionId(id(s,"id")); o.setTicketTierId(r.getTicketTierId()); o.setQuantity(r.getQuantity());
+        o.setOriginalPrice(total); o.setDiscountAmount(BigDecimal.ZERO); o.setTotalPrice(total); o.setStatus(0); o.setCreateTime(now);
+        LocalDateTime deadline=now.plusMinutes(15); LocalDateTime end=(LocalDateTime)s.get("sale_end");
+        o.setExpireTime(deadline.isBefore(end)?deadline:end); orders.insert(o); return o;
+    }
+    public void ensureBeforeShow(Order o) {
+        Map<String,Object> s=one("SELECT show_time FROM concert_session WHERE id=?",o.getConcertSessionId());
+        if(!((LocalDateTime)s.get("show_time")).isAfter(LocalDateTime.now())) throw new BusinessException("演出已开场，不能支付或退票");
+    }
+    public void release(Order o) {
+        if(db.update("UPDATE concert_ticket_tier SET remaining=remaining+? WHERE id=? AND remaining+?<=capacity",o.getQuantity(),o.getTicketTierId(),o.getQuantity())!=1) throw new IllegalStateException("演唱会库存回补失败");
+    }
+    @Transactional
+    public void expireOrders() {
+        List<Long> expired=db.queryForList("SELECT o.id FROM orders o JOIN concert_session s ON s.id=o.concert_session_id WHERE o.order_type='CONCERT' AND o.status=0 AND (o.expire_time<=NOW() OR s.show_time<=NOW()) ORDER BY o.id LIMIT 200",Long.class);
+        for(Long orderId:expired) {
+            Order o=orders.selectForUpdate(orderId);
+            if(o.getStatus()!=0) continue;
+            ensureExpired(o);
+        }
+    }
+    private void ensureExpired(Order o) {
+        // Candidate rows are rechecked after locking: a concurrent pay/cancel may have changed them.
+        if(db.queryForObject("SELECT COUNT(*) FROM orders o JOIN concert_session s ON s.id=o.concert_session_id WHERE o.id=? AND o.status=0 AND (o.expire_time<=NOW() OR s.show_time<=NOW())",Integer.class,o.getId())==1) {
+            o.setStatus(2); orders.updateById(o); release(o);
+        }
+    }
 }

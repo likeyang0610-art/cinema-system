@@ -2,7 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '../stores/user'
 
 const routes = [
+  { path: '/concerts', component: () => import('../views/ConcertCatalog.vue') },
   { path: '/concerts/manage', component: () => import('../views/ConcertManage.vue') },
+  { path: '/concerts/:id', component: () => import('../views/ConcertDetail.vue') },
   { path: '/', component: () => import('../views/Home.vue') },
   { path: '/movies', component: () => import('../views/MovieCatalog.vue') },
   { path: '/login', component: () => import('../views/Login.vue') },
