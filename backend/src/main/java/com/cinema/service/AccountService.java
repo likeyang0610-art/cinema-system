@@ -136,7 +136,7 @@ public class AccountService {
         if (!"WECHAT".equals(method) && !"ALIPAY".equals(method)) {
             throw new BusinessException("请选择支付宝或微信支付");
         }
-        User user = userMapper.selectById(userId);
+        User user = userMapper.selectForUpdate(userId);
         if (user == null) throw new BusinessException("用户不存在");
         BigDecimal balance = (user.getBalance() == null ? BigDecimal.ZERO : user.getBalance()).add(amount);
         user.setBalance(balance);
@@ -171,6 +171,8 @@ public class AccountService {
     @Transactional
     public Coupon completeTask(Long userId, Long taskId) {
         syncTaskStatuses();
+        // 同一用户的领券请求串行化，防止并发请求重复发券。
+        if (userMapper.selectForUpdate(userId) == null) throw new BusinessException("用户不存在");
         RewardTask task = rewardTaskMapper.selectById(taskId);
         if (task == null || task.getStatus() == null || task.getStatus() != 1) {
             throw new BusinessException("任务不存在或已下架");

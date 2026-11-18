@@ -1,0 +1,38 @@
+{
+  "integration": 83,
+  "blackbox": 52,
+  "whitebox": {
+    "tests": "26",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0"
+  },
+  "orderServiceCoverage": {
+    "INSTRUCTION": {
+      "covered": 894,
+      "missed": 526
+    },
+    "BRANCH": {
+      "covered": 96,
+      "missed": 82
+    },
+    "LINE": {
+      "covered": 189,
+      "missed": 81
+    },
+    "COMPLEXITY": {
+      "covered": 39,
+      "missed": 73
+    },
+    "METHOD": {
+      "covered": 14,
+      "missed": 9
+    },
+    "CLASS": {
+      "covered": 1,
+      "missed": 0
+    }
+  },
+  "executedAt": "2026-11-30T00:15:47.618009+09:00",
+  "fixture": "isolated MySQL database; original DB untouched by tests"
+}
